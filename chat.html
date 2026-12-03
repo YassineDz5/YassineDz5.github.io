@@ -49,7 +49,7 @@ import { hookErrors, firebaseConfig, ADMIN_EMAIL, STATUS, esc, timeFmt, LOGO } f
 hookErrors();
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-import { getFirestore, doc, getDoc, addDoc, collection, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+import { getFirestore, doc, getDoc, addDoc, updateDoc, collection, query, orderBy, onSnapshot, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 
 const $ = id => document.getElementById(id);
 $("logo").innerHTML = LOGO(32);
@@ -93,6 +93,7 @@ async function send() {
   $("txt").value = "";
   try {
     await addDoc(collection(db, "orders", oid, "messages"), { from: isAdmin ? "admin" : "customer", text: t.slice(0, 1000), createdAt: serverTimestamp() });
+    updateDoc(doc(db, "orders", oid), { lastMsgFrom: isAdmin ? "admin" : "customer", lastMsgText: t.slice(0, 80), lastMsgAt: serverTimestamp() }).catch(() => {});
   } catch (e) { $("txt").value = t; }
 }
 $("send").onclick = send;

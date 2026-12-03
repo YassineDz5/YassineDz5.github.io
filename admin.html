@@ -33,15 +33,20 @@
   <div id="panel" class="hide">
     <div class="tiles" id="tiles"></div>
 
-    <div class="tabs" style="overflow-x:auto;white-space:nowrap">
+    <div class="sbar"><div class="tabs" style="overflow-x:auto;white-space:nowrap">
       <button id="tabO">الطلبات</button>
       <button id="tabC" class="sec">الكوبونات</button>
       <button id="tabP" class="sec">التقرير</button>
       <button id="tabR" class="sec">الآراء</button>
       <button id="tabS" class="sec">الإعدادات</button>
-    </div>
+    </div></div>
 
-    <div id="viewO"><div class="chips" id="chips"></div><div id="orders"></div></div>
+    <div id="viewO">
+      <div class="row" style="align-items:stretch;margin-bottom:8px">
+        <input id="q" type="search" placeholder="🔍 ابحث: اسم، هاتف، منتج، تتبع، وصل..." style="flex:4">
+        <button id="alertBtn" class="sec sm" style="flex:1;margin:0">🔔 تنبيهات</button>
+      </div>
+      <div class="chips" id="chips"></div><div id="orders"></div></div>
 
     <div id="viewC" class="hide">
       <div class="card">
@@ -170,36 +175,58 @@ $("s_save").onclick = async () => {
   catch (e) { $("sMsg").innerHTML = '<div class="msg err">فشل الحفظ</div>'; }
 };
 
+const NEXT = { new: "paid", paid: "purchased", purchased: "shipped", shipped: "arrived", arrived: "delivered" };
+const NEXTL = { new: "✔ تأكيد الدفع", paid: "🛒 تم الشراء", purchased: "🚚 تم الشحن", shipped: "📍 وصل للجزائر", arrived: "✅ تم التسليم" };
+const waNum = p => { const d = String(p || "").replace(/\D/g, ""); return d.startsWith("0") ? "213" + d.slice(1) : d; };
+const ago = ts => {
+  const d = ts?.toDate ? ts.toDate() : null; if (!d) return "";
+  const m = Math.floor((Date.now() - d) / 60000);
+  if (m < 1) return "الآن"; if (m < 60) return "منذ " + m + " د"; const h = Math.floor(m / 60);
+  if (h < 24) return "منذ " + h + " س"; return "منذ " + Math.floor(h / 24) + " يوم";
+};
+const matches = (o, q) => !q || [o.name, o.phone, o.title, o.tracking, o.paymentRef, o.store, o.wilaya, o.coupon, o.id].some(v => String(v || "").toLowerCase().includes(q));
+let q = "";
+
 function render() {
   const counts = {};
   all.forEach(o => counts[o.status] = (counts[o.status] || 0) + 1);
-  const profit = all.filter(o => o.status === "delivered").reduce((a, o) => a + (o.commission || 0), 0);
+  const unread = all.filter(o => o.lastMsgFrom === "customer").length;
+  const profit = all.filter(o => o.status === "delivered").reduce((a, o) => a + Math.max(0, (o.commission || 0) - (o.discountDzd || 0)), 0);
   const problems = (counts.delayed || 0) + (counts.held || 0);
-  $("tiles").innerHTML = `
-    <div class="tile"><b>${counts.new || 0}</b><span>⏳ في انتظار الدفع</span></div>
-    <div class="tile"><b class="grad">${counts.paid || 0}</b><span>🛍️ جاهزة للشراء</span></div>
-    <div class="tile"><b>${problems}</b><span>⚠️ متأخرة / محجوزة</span></div>
-    <div class="tile"><b>${profit} دج</b><span>💰 عمولة الطلبات المسلّمة</span></div>`;
+  const tile = (key, n, label, cls = "") => `<div class="tile click ${filter === key ? "on" : ""}" data-tile="${key}"><b class="${cls}">${n}</b><span>${label}</span></div>`;
+  $("tiles").innerHTML = tile("new", counts.new || 0, "⏳ تنتظر الدفع") + tile("paid", counts.paid || 0, "🛍️ جاهزة للشراء", "grad") +
+    tile("unread", unread, "💬 رسائل جديدة") + tile("problems", problems, "⚠️ متأخرة / محجوزة") +
+    `<div class="tile" style="grid-column:1/-1"><b>${profit} دج</b><span>💰 ربح الطلبات المسلّمة (العمولة بعد التخفيضات)</span></div>`;
+  document.title = ((counts.new || 0) + (counts.paid || 0) + unread ? "(" + ((counts.new || 0) + (counts.paid || 0) + unread) + ") " : "") + "FoxDz — لوحة الأدمن";
 
   $("chips").innerHTML = `<button class="chip ${filter ? "" : "on"}" data-chip="">الكل (${all.length})</button>` +
     Object.entries(STATUS).filter(([k]) => counts[k]).map(([k, v]) => `<button class="chip ${filter === k ? "on" : ""}" data-chip="${k}">${esc(v)} (${counts[k]})</button>`).join("");
 
-  const list = filter ? all.filter(o => o.status === filter) : all;
+  let list = all;
+  if (filter === "unread") list = list.filter(o => o.lastMsgFrom === "customer");
+  else if (filter === "problems") list = list.filter(o => o.status === "delayed" || o.status === "held");
+  else if (filter) list = list.filter(o => o.status === filter);
+  list = list.filter(o => matches(o, q));
   $("orders").innerHTML = list.map(o => {
     const exp = calc(o.priceUsd, o.qty, settings).total - (o.discountDzd || 0);
     const mismatch = Math.abs(exp - o.totalDzd) > 10;
     const img = httpsOnly(o.image);
-    return `<details data-id="${esc(o.id)}" ${openIds.has(o.id) ? "open" : ""}>
+    const nxt = NEXT[o.status];
+    const stale = o.status === "new" && o.createdAt?.toDate && Date.now() - o.createdAt.toDate() > 864e5;
+    const addr = [o.name, o.phone, o.wilaya + " / " + (o.daira || ""), o.postalCode, o.address].join("\n");
+    return `<div class="oc"><details data-id="${esc(o.id)}" ${openIds.has(o.id) ? "open" : ""}>
       <summary><div class="ord">
         ${img ? `<img src="${esc(img)}" alt="" referrerpolicy="no-referrer">` : '<div class="ph">📦</div>'}
         <div class="grow"><b>${esc(o.name)} ${o.lastMsgFrom === "customer" ? '<span class="dot"></span>' : ""}</b>
-          <div class="muted">${o.store ? esc(o.store) + " · " : ""}${esc(o.title || "منتج")} · ${esc(o.totalDzd)} دج</div></div>
+          <div class="muted">${esc(o.title || "منتج")} · ${esc(o.finalDzd ?? o.totalDzd)} دج</div>
+          <div class="muted">${esc(o.wilaya)} · ${esc(ago(o.createdAt))}${stale ? ' · <b style="color:#c53030">تأخر الدفع</b>' : ""}</div></div>
         <span class="badge b-${esc(o.status)}">${esc(STATUS[o.status] || o.status)}</span>
       </div></summary>
       <div class="body">
-        <div class="kv"><span>${esc(timeFmt(o.createdAt))}</span></div>
+        <div class="kv"><span>${esc(timeFmt(o.createdAt))}</span> · ${o.store ? esc(o.store) : ""}</div>
         <div class="kv">${esc(o.priceUsd)}$ × ${esc(o.qty)} · المطلوب <b>${esc(o.totalDzd)} دج</b>
           ${mismatch ? `<span class="badge b-held">بالإعدادات الحالية: ${exp} دج</span>` : ""}</div>
+        <div class="kv">💰 الربح المتوقع: <b>${Math.max(0, (o.commission || 0) - (o.discountDzd || 0))} دج</b>${o.costDzd != null ? ` · الفعلي: <b>${(o.finalDzd ?? o.totalDzd) - o.costDzd} دج</b>` : ""}</div>
         ${o.coupon ? `<div class="kv">🎟️ ${o.couponKind === "ref" ? "كود إحالة" : "كوبون"}: <b>${esc(o.coupon)}</b> (-${esc(o.discountDzd || 0)} دج)${o.refOwner ? ` · صاحب الكود: ${esc(refName(o.refOwner))}` : ""}</div>` : ""}
         ${o.notes ? `<div class="kv"><span>ملاحظات:</span> ${esc(o.notes)}</div>` : ""}
         <div class="kv">👤 ${esc(o.name)} · <a href="tel:${esc(o.phone)}">${esc(o.phone)}</a></div>
@@ -217,11 +244,17 @@ function render() {
         <textarea data-f="adminNote" data-id="${esc(o.id)}">${esc(o.adminNote)}</textarea>
         <div class="row" style="margin-top:12px">
           <button data-save="${esc(o.id)}" style="margin:0">حفظ</button>
-          <a class="btn sec" style="margin:0" href="chat.html?o=${encodeURIComponent(o.id)}">💬 دردشة</a>
           <a class="btn sec" style="margin:0" href="${esc(safeUrl(o.link))}" target="_blank" rel="noopener noreferrer">🔗 المنتج</a>
         </div>
-      </div></details>`;
-  }).join("") || '<div class="muted">لا توجد طلبات</div>';
+      </div></details>
+      <div class="qa">
+        ${nxt ? `<button data-next="${esc(o.id)}" data-to="${nxt}">${NEXTL[o.status]}</button>` : ""}
+        <a class="btn sec" href="chat.html?o=${encodeURIComponent(o.id)}">💬 دردشة</a>
+        <a class="btn sec" href="tel:${esc(o.phone)}">📞</a>
+        <a class="btn sec" href="https://wa.me/${esc(waNum(o.phone))}" target="_blank" rel="noopener noreferrer">واتساب</a>
+        <button class="sec" data-copyaddr="${esc(addr)}">📋 العنوان</button>
+      </div></div>`;
+  }).join("") || '<div class="card" style="text-align:center"><b>لا توجد طلبات</b><div class="muted">' + (q || filter ? "جرّب تغيير البحث أو الفلتر" : "ستظهر هنا أول ما يطلب زبون") + '</div></div>';
 }
 
 const kycCache = {};
@@ -336,10 +369,22 @@ $("revs").addEventListener("click", async e => {
   try { await deleteDoc(doc(db, "reviews", id)); } catch (err) { e.target.textContent = "خطأ"; }
 });
 
+$("tiles").addEventListener("click", e => { const t = e.target.closest("[data-tile]"); if (!t) return; filter = filter === t.dataset.tile ? "" : t.dataset.tile; render(); });
+$("q").addEventListener("input", () => { q = $("q").value.trim().toLowerCase(); render(); });
 $("chips").addEventListener("click", e => { if (e.target.dataset?.chip === undefined) return; filter = e.target.dataset.chip; render(); });
 $("orders").addEventListener("toggle", e => { const id = e.target.dataset?.id; if (!id) return; e.target.open ? openIds.add(id) : openIds.delete(id); }, true);
 $("orders").addEventListener("click", async e => {
   if (e.target.dataset?.kyc) return loadKyc(e.target.dataset.kyc, e.target);
+  if (e.target.dataset?.next) {
+    const b = e.target; b.disabled = true;
+    try { await updateDoc(doc(db, "orders", b.dataset.next), { status: b.dataset.to, updatedAt: serverTimestamp() }); toast("تم تحديث الحالة ✓", true); }
+    catch (err) { b.disabled = false; toast("تعذر التحديث: " + (err.code || err.message)); }
+    return;
+  }
+  if (e.target.dataset?.copyaddr) {
+    try { await navigator.clipboard.writeText(e.target.dataset.copyaddr); toast("تم نسخ العنوان ✓", true); } catch (err) { prompt("انسخ العنوان:", e.target.dataset.copyaddr); }
+    return;
+  }
   const id = e.target.dataset?.save;
   if (!id) return;
   const get = f => [...document.querySelectorAll("[data-id]")].find(x => x.dataset.id === id && x.dataset.f === f).value;
@@ -349,6 +394,26 @@ $("orders").addEventListener("click", async e => {
     e.target.textContent = "تم ✓";
   } catch (err) { e.target.textContent = "خطأ"; toast("تعذر الحفظ: " + (err.code || err.message)); }
 });
+
+// ===== تنبيهات الطلبات الجديدة (والصفحة مفتوحة) =====
+let audioCtx = null, firstLoad = true; const msgKey = {};
+function beep() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    [0, 0.18].forEach((d, i) => { const o = audioCtx.createOscillator(), g = audioCtx.createGain(); o.frequency.value = i ? 988 : 784; o.connect(g); g.connect(audioCtx.destination);
+      g.gain.setValueAtTime(0.0001, audioCtx.currentTime + d); g.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + d + 0.16);
+      o.start(audioCtx.currentTime + d); o.stop(audioCtx.currentTime + d + 0.18); });
+  } catch (e) {}
+}
+function notify(text) {
+  beep(); toast(text, true);
+  try { if ("Notification" in window && Notification.permission === "granted") new Notification("FoxDz", { body: text, icon: "icon-192.png" }); } catch (e) {}
+}
+$("alertBtn").onclick = async () => {
+  beep();
+  try { if ("Notification" in window && Notification.permission === "default") await Notification.requestPermission(); } catch (e) {}
+  toast("التنبيهات شغالة ما دامت هذي الصفحة مفتوحة", true);
+};
 
 onAuthStateChanged(auth, async u => {
   unsubs.forEach(f => f()); unsubs = [];
@@ -362,6 +427,14 @@ onAuthStateChanged(auth, async u => {
   fillSettings();
   unsubs.push(onSnapshot(query(collection(db, "orders"), orderBy("createdAt", "desc")), snap => {
     all = snap.docs.map(d => ({ id: d.id, ...d.data() }));
+    snap.docChanges().forEach(ch => {
+      const o = { id: ch.doc.id, ...ch.doc.data() };
+      const key = (o.lastMsgFrom || "") + ":" + (o.lastMsgAt?.seconds || "");
+      if (!firstLoad && ch.type === "added") notify("طلب جديد من " + o.name + " — " + o.totalDzd + " دج");
+      else if (!firstLoad && ch.type === "modified" && o.lastMsgFrom === "customer" && msgKey[o.id] !== key) notify("رسالة جديدة من " + o.name);
+      msgKey[o.id] = key;
+    });
+    firstLoad = false;
     if (!$("orders").contains(document.activeElement)) render(); // ما نمسحوش اللي راك تكتب فيه
     if (!$("viewP").classList.contains("hide")) renderReport();
   }, err => toast("تعذر تحميل الطلبات: " + (err.code || err.message))));

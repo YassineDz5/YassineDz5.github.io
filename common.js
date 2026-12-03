@@ -134,3 +134,6 @@ export function hookErrors() {
 }
 
 export const SUPPORT_EMAIL = "alg99dz@gmail.com";
+
+// غيّرها لـ true بعد نشر Cloud Functions (الجلب التلقائي للسعر)
+export const FETCH_ENABLED = false;

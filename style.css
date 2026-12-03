@@ -77,3 +77,25 @@ details .body{padding:0 14px 14px;border-top:1px solid var(--line)}
 .chk{display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px;color:var(--mut)}
 .chk input{width:auto;margin-top:4px}
 .idprev{max-width:100%;max-height:170px;border-radius:8px;border:1px solid var(--line);margin-top:8px}
+
+.stepcard h2{display:flex;align-items:center;gap:10px}
+.stepcard h2 i{font-style:normal;width:28px;height:28px;border-radius:50%;background:var(--or);color:#fff;display:grid;place-items:center;font-size:14px;flex:none}
+.totbar{position:fixed;left:0;right:0;bottom:56px;background:#211c17;color:#fff;padding:9px 16px;display:flex;justify-content:space-between;align-items:center;z-index:19;font-size:14px}
+.totbar b{font-size:19px;color:#ffb27a}
+.totbar button{margin:0;padding:7px 14px;font-size:13px}
+.tl{display:flex;margin:12px 0 4px;position:relative}
+.tl div{flex:1;text-align:center;font-size:11px;color:var(--mut);position:relative}
+.tl div:before{content:'';display:block;width:14px;height:14px;border-radius:50%;background:var(--line);margin:0 auto 5px;position:relative;z-index:1}
+.tl div:after{content:'';position:absolute;top:6px;right:-50%;width:100%;height:2px;background:var(--line)}
+.tl div:last-child:after{display:none}
+.tl div.on{color:var(--txt);font-weight:600}.tl div.on:before{background:var(--or)}.tl div.on:after{background:var(--or)}
+.tl div.cur:before{box-shadow:0 0 0 4px #fbd9c2}
+.empty{text-align:center;padding:30px 10px}.empty .big{font-size:42px;margin-bottom:6px}
+.oc{margin:10px 0}
+.oc details{margin:0;border-bottom-left-radius:0;border-bottom-right-radius:0}
+.qa{display:flex;gap:6px;flex-wrap:wrap;padding:8px;background:var(--card);border:1px solid var(--line);border-top:0;border-radius:0 0 10px 10px}
+.qa .btn,.qa button{margin:0;padding:7px 11px;font-size:13px}
+.sbar{position:sticky;top:0;background:var(--bg);padding:8px 0 4px;z-index:15}
+.tile.click{cursor:pointer}.tile.click.on{border-color:var(--or);background:#fff7ed}
+.badge.new-b{background:#e8590c;color:#fff}
+.sbar .tabs{margin:0 0 8px}
