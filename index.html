@@ -599,13 +599,15 @@ onAuthStateChanged(auth, async u => {
   $("ordersLogin").classList.toggle("hide", !!u);
   $("accCard").classList.toggle("hide", !u);
   $("logout").classList.toggle("hide", !u);
-  myOrders = []; myReviewed = new Set(); renderOrders();
-  await loadSettings();
+  try { myOrders = []; myReviewed = new Set(); renderOrders(); } catch (e) { toast("خطأ عرض الطلبات: " + e.message); }
+  try { await loadSettings(); } catch (e) { toast("خطأ الإعدادات: " + e.message); }
   if (!u) return;
-  $("who").textContent = u.email || "";
-  $("pushBtn").classList.toggle("hide", !pushReady());
+  try { $("who").textContent = u.email || ""; $("pushBtn").classList.toggle("hide", !pushReady()); } catch (e) { toast("خطأ: " + e.message); }
   ensureRef();
-  await refreshState();
+  try { await refreshState(); } catch (e) { toast("خطأ تحميل الملف: " + e.message); }
+  if (u && !$("orderBox").classList.contains("hide") === false && $("profileBox").classList.contains("hide") && $("verifyBox").classList.contains("hide")) {
+    $("verifyBox").classList.toggle("hide", !!u.emailVerified); if (u.emailVerified) $("profileBox").classList.remove("hide");
+  }
   if (u.displayName && !$("name").value) $("name").value = u.displayName;
   unsubOrders = onSnapshot(query(collection(db, "orders"), where("uid", "==", u.uid)),
     s => { myOrders = s.docs.map(d => ({ id: d.id, ...d.data() })); renderOrders(); },
